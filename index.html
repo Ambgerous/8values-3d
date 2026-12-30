@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2eee5">
+  <meta name="description" content="8values 中文三维版：可选 8values 经典 70 题或 12Axes 扩展 288 题题库，计算各轴得分与最接近的意识形态，并在可旋转的三维坐标图中标出你的位置。">
+  <title>8values³ · 三维意识形态测试</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23cf4b3f'/%3E%3Cpath d='M32 11l6.1 13.2 14.4 1.7-10.6 9.8 2.8 14.2L32 42.7 19.3 49.9l2.8-14.2L11.5 25.9l14.4-1.7z' fill='%23fff8ef'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+  <div class="ambient ambient-a" aria-hidden="true"></div>
+  <div class="ambient ambient-b" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <button class="brand" id="brandHome" type="button" aria-label="回到首页">
+      <span class="brand-mark" aria-hidden="true">★</span>
+      <span class="brand-name">8VALUES<sup>3</sup></span>
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-sub">三维意识形态测试</span>
+    </button>
+    <nav class="site-nav" aria-label="站点导航">
+      <button class="nav-link" id="navSample" type="button">示例结果</button>
+      <a class="nav-link" href="#about" id="navAbout">方法与来源</a>
+    </nav>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand"><span class="brand-mark small" aria-hidden="true">★</span><span>8VALUES<sup>3</sup></span></div>
+      <p>题目、四轴计分、52 个意识形态锚点与匹配公式来自 <a href="https://github.com/8values/8values.github.io" target="_blank" rel="noopener noreferrer">8values 开源项目</a>（MIT）。中文翻译与三维可视化为本页新增。本测试仅供自我探索，不是科学量表或诊断。</p>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/data.js"></script>
+  <script src="assets/data-12axes.js"></script>
+  <script src="assets/chart.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

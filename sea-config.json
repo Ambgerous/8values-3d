@@ -1,0 +1,16 @@
+{
+  "main": "server-sea.js",
+  "output": "dist/sea-prep.blob",
+  "disableExperimentalSEAWarning": true,
+  "useSnapshot": false,
+  "useCodeCache": false,
+  "assets": {
+    "index.html": "index.html",
+    "assets/app.js": "assets/app.js",
+    "assets/chart.js": "assets/chart.js",
+    "assets/styles.css": "assets/styles.css",
+    "assets/data.js": "assets/data.js",
+    "assets/data-12axes.js": "assets/data-12axes.js",
+    "README.md": "README.md"
+  }
+}
