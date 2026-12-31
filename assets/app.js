@@ -4,9 +4,16 @@
 
   const DATA = window.EIGHTVALUES_3D_DATA;
   const AX12 = window.TWELVEAXES_DATA;
-  const SAMPLE = { e: 80, d: 30, g: 30, s: 70 };
+  const INFO = window.IDEOLOGY_INFO || { eight: {}, axes12: {} };
+  // 示例结果固定为中间派：四轴 50，12Axes 示例的 12 个原始轴也全部 50，
+  // 避免示例图被读成“这套测试有主意识形态倾向”。
+  const SAMPLE_EIGHT = { e: 50, d: 50, g: 50, s: 50 };
+  const SAMPLE_AX12 = Object.assign({}, SAMPLE_EIGHT, { axes12: new Array(12).fill(50) });
   const BANK_KEY = '8values3d.bank.v1';
   const Z_KEY = '8values3d.zmode.v1';
+  const CHECK_KEY = '8values3d.check.v1';
+  const CHECK = window.CONSISTENCY_CHECK || { title: '补充题', intro: '', pairs: [] };
+  const CHECK_TOTAL = CHECK.pairs.length * 2;
 
   const OPTIONS_FIVE = [
     { value: 1, zh: '非常同意', en: 'Strongly Agree', tone: 'sa', key: '1' },
@@ -30,7 +37,7 @@
       id: 'eight',
       zhName: '8values 经典版',
       sourceLabel: '8VALUES 原题',
-      desc: '8values 原版 70 道题，四轴计分、52 种意识形态锚点与加权距离公式。',
+      desc: '8values 原版 70 道题、四轴计分与加权距离。',
       count: DATA.questions.length,
       texts: DATA.questions.map((q) => q.question),
       options: OPTIONS_FIVE,
@@ -41,7 +48,7 @@
       id: 'axes12',
       zhName: '12Axes 扩展版',
       sourceLabel: '12AXES 原题',
-      desc: '12 个价值轴、288 道题、38 种意识形态锚点；三维图沿用四轴聚合坐标。',
+      desc: '12 个价值轴、288 道题；三维图沿用四轴聚合坐标，12Axes 扩展版的测试结果额外提供 12 轴结果查看（在「十二个价值轴」卡片和点击意识形态后的解析弹窗中）。',
       count: AX12.questions.length,
       texts: AX12.questions,
       options: OPTIONS_SEVEN,
@@ -51,6 +58,17 @@
   };
   const AX12_AGG = AX12.meta.aggregates; // econ->f(Equality), govt->e(Security), dipl->k(Protectionist), scty->h(Progressive)
   const AX12_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'];
+  // 12Axes data: econ = equality (high), dipl = globalism (high),
+  // govt = security/authority (high). Convert govt to the app's liberty (high) convention.
+  const AX12_IDEOLOGIES = AX12.ideologies.map((item) => ({
+    ...item,
+    stats: {
+      econ: item.stats.econ,
+      dipl: item.stats.dipl,
+      govt: 100 - item.stats.govt,
+      scty: item.stats.scty
+    }
+  }));
 
   const ECON_LABELS = ['共产主义', '社会主义', '社会偏向', '中间', '市场偏向', '资本主义', '自由放任'];
   const DIPL_LABELS = ['世界主义', '国际主义', '和平倾向', '平衡', '爱国倾向', '民族主义', '沙文主义'];
@@ -63,6 +81,11 @@
     savedBankId: 'eight',
     answers: [],
     index: 0,
+    checkAnswers: [],
+    checkIndex: 0,
+    checkDone: false,
+    checkSkipped: false,
+    sample: false,
     zMode: 'culture',
     currentScores: null,
     shared: false,
@@ -72,12 +95,13 @@
   let activeChart = null;
   let quizLocked = false;
   let toastTimer = null;
+  let modalReturnFocus = null;
 
   const $ = (id) => document.getElementById(id);
   const app = $('app');
 
   function bank() { return BANKS[state.bankId]; }
-  function ideologiesFor() { return state.bankId === 'axes12' ? AX12.ideologies : DATA.ideologies; }
+  function ideologiesFor() { return state.bankId === 'axes12' ? AX12_IDEOLOGIES : DATA.ideologies; }
 
   function escapeHtml(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -125,6 +149,39 @@
       localStorage.setItem(answersKeyFor(state.bankId), JSON.stringify({ answers: state.answers, index: state.index }));
     } catch (err) { /* file:// storage can be unavailable */ }
   }
+  function loadCheck() {
+    try {
+      const raw = localStorage.getItem(CHECK_KEY);
+      if (!raw) return null;
+      const data = JSON.parse(raw);
+      if (!Array.isArray(data.answers) || data.answers.length !== CHECK_TOTAL) return null;
+      const allowed = new Set([null, -1, -0.5, 0, 0.5, 1]);
+      if (!data.answers.every((v) => allowed.has(v))) return null;
+      return {
+        answers: data.answers,
+        index: Number.isInteger(data.index) ? Math.max(0, Math.min(CHECK_TOTAL - 1, data.index)) : 0,
+        done: data.done === true,
+        skipped: data.skipped === true
+      };
+    } catch (err) { return null; }
+  }
+  function saveCheck() {
+    try {
+      localStorage.setItem(CHECK_KEY, JSON.stringify({
+        answers: state.checkAnswers,
+        index: state.checkIndex,
+        done: state.checkDone,
+        skipped: state.checkSkipped
+      }));
+    } catch (err) { /* file:// storage can be unavailable */ }
+  }
+  function clearCheck() {
+    state.checkAnswers = new Array(CHECK_TOTAL).fill(null);
+    state.checkIndex = 0;
+    state.checkDone = false;
+    state.checkSkipped = false;
+    saveCheck();
+  }
   function saveZMode() {
     try { localStorage.setItem(Z_KEY, state.zMode); } catch (err) {}
   }
@@ -161,19 +218,129 @@
     return { e: pct('econ'), d: pct('dipl'), g: pct('govt'), s: pct('scty') };
   }
 
-  function scoreAxes12(answers) {
-    const sums = new Array(12).fill(0);
-    for (let i = 0; i < answers.length; i++) {
+  // 12Axes 每题按「轴 × 桶」存放：每轴 24 题，桶顺序为 4/3/2/1（正向）与 -1/-2/-3/-4（反向），
+  // 每桶 3 题。桶的绝对值就是该题权重，与 12axes 仓库 questions.js 的 [//4]…[//-4] 标注一致。
+  const AX12_WEIGHTS = [4, 3, 2, 1, -1, -2, -3, -4];
+
+  function scoreAxes12(answers, skip) {
+    const sum = new Array(12).fill(0);
+    const max = new Array(12).fill(0);
+    for (let i = 0; i < AX12.questions.length; i++) {
+      const axis = Math.floor(i / 24);
+      if (skip && skip.has(i)) continue;
+      const weight = AX12_WEIGHTS[Math.floor((i % 24) / 3)];
+      max[axis] += Math.abs(weight) * 2;
       const v = answers[i];
       if (v === null || v === undefined) continue;
-      const axis = Math.floor(i / 24);
-      const bucket = Math.floor((i % 24) / 3);
-      sums[axis] += v * (bucket < 4 ? 1 : -1);
+      sum[axis] += v * weight;
     }
-    const pct = sums.map((s) => Number(Math.max(0, Math.min(100, 50 + s)).toFixed(1)));
-    // Aggregates per the original 12Axes results page: econ=f, govt=e, dipl=k, scty=h
+    // 与 8values 一致：0–100，50 为中立；缺答题按中立计入分母。
+    const pct = sum.map((s, i) => Number(
+      Math.max(0, Math.min(100, (100 * (max[i] + s)) / (2 * max[i]))).toFixed(1)
+    ));
+    // 12Axes 原始轴的高分端：f 公有、e 自由、k 全球主义、h 进步方向，
+    // 与应用的 8values 口径（econ 高=平等、govt 高=自由、dipl 高=国际、scty 高=进步）方向一致，直接对应。
     const pick = (letter) => pct[AX12_LETTERS.indexOf(letter)];
-    return { e: pick(AX12_AGG.econ), d: pick(AX12_AGG.dipl), g: pick(AX12_AGG.govt), s: pick(AX12_AGG.scty), axes12: pct };
+    return {
+      e: pick(AX12_AGG.econ),
+      d: pick(AX12_AGG.dipl),
+      g: pick(AX12_AGG.govt),
+      s: pick(AX12_AGG.scty),
+      axes12: pct
+    };
+  }
+
+  // 作答一致性：不判断立场，只看答题模式本身是否自洽。
+  // 题库每轴 24 题，前 12 题正向（权重 +4/+3/+2/+1），后 12 题反向（−1/−2/−3/−4）；
+  // 桶位 b 与 7−b 的第 j 题互为对立命题（同一件事的正反两种说法），
+  // 两边答同一方向就会在计分里正负相抵，把轴拉回 50。
+  function answerQuality(answers) {
+    const total = AX12.questions.length;
+    const tally = new Map();
+    let answered = 0;
+    for (let i = 0; i < total; i++) {
+      const v = answers[i];
+      if (v === null || v === undefined) continue;
+      answered += 1;
+      tally.set(v, (tally.get(v) || 0) + 1);
+    }
+    let modalCount = 0;
+    let modalValue = null;
+    tally.forEach((count, value) => {
+      if (count > modalCount) { modalCount = count; modalValue = value; }
+    });
+
+    let pairs = 0;
+    let conflicts = 0;
+    let decisive = 0;
+    const axes = new Set();
+    const skip = new Set();
+    for (let axis = 0; axis < 12; axis++) {
+      for (let b = 0; b < 4; b++) {
+        for (let j = 0; j < 3; j++) {
+          const ip = axis * 24 + b * 3 + j;
+          const ineg = axis * 24 + (7 - b) * 3 + j;
+          const vp = answers[ip];
+          const vn = answers[ineg];
+          if (vp === null || vp === undefined || vn === null || vn === undefined) continue;
+          pairs += 1;
+          if (!vp || !vn || Math.sign(vp) !== Math.sign(vn)) continue;
+          if (Math.abs(vp) < 1 || Math.abs(vn) < 1) continue;
+          conflicts += 1;
+          axes.add(axis);
+          if (Math.abs(vp) > Math.abs(vn)) { skip.add(ineg); decisive += 1; }
+          else if (Math.abs(vn) > Math.abs(vp)) { skip.add(ip); decisive += 1; }
+          else { skip.add(ip); skip.add(ineg); }
+        }
+      }
+    }
+    return {
+      answered,
+      total,
+      modalCount,
+      modalValue,
+      straight: answered ? modalCount / answered : 0,
+      pairs,
+      conflicts,
+      axes: [...axes],
+      skip,
+      decisive
+    };
+  }
+
+  function makeConsistencyCard(answers) {
+    if (!answers || !answers.length) return '';
+    const q = answerQuality(answers);
+    if (!q.answered) return '';
+    const rows = [
+      ['有效作答', q.answered + ' / ' + q.total],
+      ['单一选项占比', (100 * q.straight).toFixed(1) + '%'],
+      ['对立命题矛盾', q.conflicts + ' 组' + (q.axes.length ? '，涉及 ' + q.axes.length + ' 个轴' : '')]
+    ];
+    const straightLine = q.straight >= 0.8 && q.answered >= 24;
+    let note;
+    let fallback = '';
+    if (q.conflicts === 0) {
+      note = '没有出现“同一件事正反两种说法都同意”的作答，12 个轴的方向可以按字面读。';
+    } else if (q.decisive > 0) {
+      const alt = computeResult(scoreAxes12(answers, q.skip));
+      note = '你在 ' + q.conflicts + ' 组互为反面的题目上给了同向回答。这些题在计分里正负相抵，会把对应轴往 50 拉。只按你更坚持的那一侧重算，坐标更接近「' + escapeHtml(alt.best.zh) + '」，与上面的标签不同就说明原来的位置被矛盾作答稀释了。';
+      fallback = alt.best.zh;
+    } else {
+      note = '你在 ' + q.conflicts + ' 组互为反面的题目上都给了同等强度的同向回答。两边互相抵消后没有剩下任何方向信息：此时的全 50 不是“中间立场”，而是没有作答方向。';
+    }
+    if (straightLine) {
+      const modalOpt = OPTIONS_SEVEN.find((o) => o.value === q.modalValue);
+      note += '另外，你有 ' + (100 * q.straight).toFixed(1) + '% 的题选了同一个选项（' +
+        escapeHtml(modalOpt ? modalOpt.zh : String(q.modalValue)) + '），这类直线作答会让成对题库整体归零。';
+    }
+    return `
+            <section class="axes-card consistency-card">
+              <div class="card-head"><h2>作答一致性</h2><span>按题库自带的对立命题检查</span></div>
+              <div class="consistency-list">${rows.map(([k, v]) => '<div class="consistency-row"><span>' + k + '</span><strong>' + v + '</strong></div>').join('')}</div>
+              <p class="axes-note">${note}</p>
+              ${fallback ? '<p class="consistency-alt">剔除矛盾题后：<strong>' + escapeHtml(fallback) + '</strong></p>' : ''}
+            </section>`;
   }
 
   function scoreAnswers(answers) {
@@ -213,7 +380,16 @@
       });
       if (axes12.some((v) => v === null)) return null;
       const pick = (letter) => axes12[AX12_LETTERS.indexOf(letter)];
-      return { bankId: 'axes12', scores: { e: pick(AX12_AGG.econ), d: pick(AX12_AGG.dipl), g: pick(AX12_AGG.govt), s: pick(AX12_AGG.scty), axes12 } };
+      return {
+        bankId: 'axes12',
+        scores: {
+          e: pick(AX12_AGG.econ),
+          d: pick(AX12_AGG.dipl),
+          g: pick(AX12_AGG.govt),
+          s: pick(AX12_AGG.scty),
+          axes12
+        }
+      };
     }
     if (!['e', 'd', 'g', 's'].every((k) => q.has(k))) return null;
     const out = {};
@@ -243,10 +419,12 @@
     if (activeChart) { activeChart.destroy(); activeChart = null; }
   }
   function render() {
+    closeIdeologyModal();
     destroyChart();
     quizLocked = false;
     if (state.view === 'landing') renderLanding();
     else if (state.view === 'quiz') renderQuiz();
+    else if (state.view === 'check') renderCheckQuiz();
     else renderResultView();
     window.scrollTo(0, 0);
   }
@@ -254,6 +432,7 @@
   function goLanding() {
     state.view = 'landing';
     state.shared = false;
+    state.sample = false;
     state.currentScores = null;
     state.bankId = state.savedBankId;
     clearQuery();
@@ -280,8 +459,10 @@
     state.index = 0;
     state.currentScores = null;
     state.shared = false;
+    state.sample = false;
     state.autoRotate = false;
     state.bankId = state.savedBankId;
+    clearCheck();
     saveProgress();
     clearQuery();
     state.view = 'quiz';
@@ -291,23 +472,39 @@
     if (answeredCount() !== bank().count) return;
     state.currentScores = scoreAnswers(state.answers);
     state.shared = false;
+    state.sample = false;
     state.view = 'result';
     updateQuery(state.currentScores);
     render();
   }
-  function showSample() {
-    state.bankId = 'eight'; // sample is an 8values-style demo result
-    state.currentScores = Object.assign({}, SAMPLE);
+  function applySample(bankId) {
+    const id = bankId === 'axes12' ? 'axes12' : 'eight';
+    state.sample = true;
+    state.bankId = id;
+    state.currentScores = id === 'axes12' ? Object.assign({}, SAMPLE_AX12) : Object.assign({}, SAMPLE_EIGHT);
     state.shared = true;
+  }
+  function showSample(bankId) {
+    applySample(bankId);
     state.view = 'result';
-    updateQuery(state.currentScores);
+    clearQuery();
     render();
   }
   function finishQuiz() {
     state.currentScores = scoreAnswers(state.answers);
     state.shared = false;
-    state.view = 'result';
+    state.sample = false;
     saveProgress();
+    // 12Axes 完成后进入补充题（不计入坐标）；已做或已跳过则直接出结果。
+    if (state.bankId === 'axes12' && CHECK_TOTAL && !state.checkDone && !state.checkSkipped) {
+      state.view = 'check';
+      state.checkIndex = state.checkAnswers.findIndex((v) => v === null || v === undefined);
+      if (state.checkIndex < 0) state.checkIndex = 0;
+      saveCheck();
+      render();
+      return;
+    }
+    state.view = 'result';
     updateQuery(state.currentScores);
     render();
   }
@@ -517,6 +714,199 @@
     }, 180);
   }
 
+  // ---------- consistency module (supplemental, not scored in coordinates) ----------
+  function checkQuestionAt(i) {
+    const pair = CHECK.pairs[Math.floor(i / 2)];
+    const concrete = i % 2 === 1;
+    return { pair, concrete, text: concrete ? pair.concrete : pair.abstract };
+  }
+  function checkAnsweredCount() {
+    return state.checkAnswers.reduce((n, v) => n + (v === null || v === undefined ? 0 : 1), 0);
+  }
+  function renderCheckQuiz() {
+    if (!CHECK_TOTAL) { state.view = 'result'; render(); return; }
+    if (state.checkIndex < 0) state.checkIndex = 0;
+    if (state.checkIndex >= CHECK_TOTAL) { finishCheck(); return; }
+    const answered = checkAnsweredCount();
+    const progress = Math.round((answered / CHECK_TOTAL) * 100);
+    const current = state.checkAnswers[state.checkIndex];
+    const q = checkQuestionAt(state.checkIndex);
+    const buttons = OPTIONS_FIVE.map((o) => {
+      const selected = current !== null && current !== undefined && current === o.value;
+      return `<button class="answer-btn tone-${o.tone}${selected ? ' is-selected' : ''}" type="button" data-value="${o.value}" aria-pressed="${selected ? 'true' : 'false'}">
+        <span class="answer-key">${o.key}</span>
+        <span class="answer-copy"><strong>${o.zh}</strong><small>${o.en}</small></span>
+        <span class="answer-indicator" aria-hidden="true"></span>
+      </button>`;
+    }).join('');
+
+    app.innerHTML = `
+      <section class="quiz-shell" aria-label="补充题">
+        <div class="quiz-top">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-line"></span>${escapeHtml(CHECK.title)} · SUPPLEMENT</div>
+            <div class="question-counter">问题 <strong>${String(state.checkIndex + 1).padStart(2, '0')}</strong><span> / ${CHECK_TOTAL}</span></div>
+          </div>
+          <div class="quiz-progress-wrap">
+            <div class="quiz-progress-label"><span>已完成 ${answered} / ${CHECK_TOTAL}</span><span>${progress}%</span></div>
+            <div class="quiz-progress-track"><i style="width:${progress}%"></i></div>
+          </div>
+        </div>
+        <div class="quiz-card">
+          <div class="question-meta"><span>不参与坐标计分</span><span>${state.checkIndex + 1} / ${CHECK_TOTAL}</span></div>
+          <h1 class="question-text">${escapeHtml(q.text)}</h1>
+          <div class="answer-list" role="group" aria-label="选择你的态度">${buttons}</div>
+          <div class="quiz-hint"><span class="hint-key">1–5</span> ${escapeHtml(CHECK.intro)}</div>
+        </div>
+        <div class="quiz-bottom">
+          <button class="btn btn-quiet" id="checkPrevBtn" type="button" ${state.checkIndex === 0 ? 'disabled' : ''}>← 上一题</button>
+          <button class="btn btn-quiet" id="skipCheckBtn" type="button">跳过补充题</button>
+        </div>
+      </section>`;
+
+    quizLocked = false;
+    app.querySelectorAll('.answer-btn').forEach((btn) => {
+      btn.addEventListener('click', () => selectCheckAnswer(Number(btn.dataset.value), btn));
+    });
+    const prev = $('checkPrevBtn');
+    if (prev) prev.addEventListener('click', () => {
+      if (quizLocked || state.checkIndex === 0) return;
+      state.checkIndex--;
+      saveCheck();
+      renderCheckQuiz();
+    });
+    const skip = $('skipCheckBtn');
+    if (skip) skip.addEventListener('click', () => {
+      state.checkSkipped = true;
+      saveCheck();
+      state.view = 'result';
+      if (state.currentScores) updateQuery(state.currentScores);
+      render();
+      toast('已跳过补充题，不会生成张力报告');
+    });
+  }
+
+  function selectCheckAnswer(value, btn) {
+    if (quizLocked || quizLocked === 'done') return;
+    quizLocked = true;
+    const idx = state.checkIndex;
+    state.checkAnswers[idx] = value;
+    saveCheck();
+    if (btn) {
+      btn.classList.add('is-selected');
+      btn.setAttribute('aria-pressed', 'true');
+    }
+    setTimeout(() => {
+      if (state.view !== 'check' || state.checkIndex !== idx) return;
+      if (state.checkIndex < CHECK_TOTAL - 1) {
+        state.checkIndex++;
+        saveCheck();
+        renderCheckQuiz();
+      } else {
+        quizLocked = 'done';
+        finishCheck();
+      }
+    }, 180);
+  }
+
+  function finishCheck() {
+    state.checkDone = true;
+    state.checkSkipped = false;
+    saveCheck();
+    state.view = 'result';
+    if (state.currentScores) updateQuery(state.currentScores);
+    render();
+  }
+
+  // 张力：同一件事的“原则”与“具体代价”两侧差距过大即为张力。
+  // 只描述答题内部的不一致，不推断动机、不给出政治定性。
+  function tensionItems() {
+    if (!state.checkDone || state.checkAnswers.length !== CHECK_TOTAL) return [];
+    const rows = [];
+    CHECK.pairs.forEach((pair, i) => {
+      const claim = state.checkAnswers[i * 2];
+      const stake = state.checkAnswers[i * 2 + 1];
+      if (claim === null || claim === undefined || stake === null || stake === undefined) return;
+      const opposite = claim * stake < 0;
+      let level = 'none';
+      if (opposite) level = Math.min(Math.abs(claim), Math.abs(stake)) >= 1 ? 'strong' : 'medium';
+      else if (Math.abs(claim - stake) >= 1) level = 'mild';
+      rows.push({
+        pair,
+        claim,
+        stake,
+        level,
+        direction: claim > stake ? 'claim' : stake > claim ? 'stake' : 'even'
+      });
+    });
+    const order = { strong: 0, medium: 1, mild: 2, none: 3 };
+    return rows.sort((a, b) => order[a.level] - order[b.level]);
+  }
+
+  function tensionSentence(row) {
+    if (row.direction === 'claim') {
+      return '在「' + row.pair.claim + '」上态度明确，但对「' + row.pair.stake + '」这类具体代价退让较多。';
+    }
+    if (row.direction === 'stake') {
+      return '原则表述上有所保留，但在「' + row.pair.stake + '」这类具体做法上接受度更高。';
+    }
+    return '两侧强度相同而结论相反：同一件事的两面你给出了对等但不兼容的回答。';
+  }
+
+  function makeTensionCard() {
+    if (!CHECK_TOTAL) return '';
+    if (!state.checkDone) {
+      return `
+            <section class="axes-card tension-card">
+              <div class="card-head"><h2>立场张力报告</h2><span>未生成</span></div>
+              <p class="axes-note">补充题还没做，所以这一段没有读数。它不影响上面的坐标和标签，只影响这里的说明。</p>
+              <div class="summary-actions"><button class="btn btn-quiet compact" id="takeCheckBtn" type="button">补做 ${CHECK_TOTAL} 道补充题</button></div>
+            </section>`;
+    }
+    const rows = tensionItems();
+    const flagged = rows.filter((r) => r.level !== 'none');
+    const strong = flagged.filter((r) => r.level === 'strong').length;
+    const medium = flagged.filter((r) => r.level === 'medium').length;
+    const mild = flagged.filter((r) => r.level === 'mild').length;
+    const levelZh = { strong: '明显', medium: '中等', mild: '轻度' };
+
+    const summary = flagged.length
+      ? '共 ' + flagged.length + ' 组出现张力（明显 ' + strong + ' 组 / 中等 ' + medium + ' 组 / 轻度 ' + mild + ' 组）。'
+      : '8 组配对题里没有检测到明显张力：原则表述与具体代价基本对得上。';
+
+    const top = flagged[0];
+    let shellLine = '';
+    if (top && state.currentScores) {
+      const label = state.currentResult && state.currentResult.best ? state.currentResult.best.zh : '';
+      if (top.direction === 'claim') {
+        shellLine = '按主坐标你落在「' + escapeHtml(label) + '」。张力集中在原则层，说明你更接近这个标签的表述层，而不是它在具体政策上的那一层。';
+      } else if (top.direction === 'stake') {
+        shellLine = '按主坐标你落在「' + escapeHtml(label) + '」。张力反着来——具体做法上比原则更靠前，说明你更接近这类政策的实践者，而不是它的口号。';
+      }
+    }
+
+    const rowsHtml = flagged.length
+      ? flagged.map((r) => `
+        <div class="tension-row">
+          <div class="tension-row-head"><strong>${escapeHtml(r.pair.label)}</strong><span class="tension-level is-${r.level}">${levelZh[r.level]}</span></div>
+          <p>${escapeHtml(tensionSentence(r))}</p>
+        </div>`).join('')
+      : '<p class="axes-note">没有需要展开的条目。</p>';
+
+    return `
+            <section class="axes-card tension-card">
+              <div class="card-head"><h2>立场张力报告</h2><span>8 组配对题 · 不计入坐标</span></div>
+              <p class="axes-note">${summary}</p>
+              <details class="tension-body">
+                <summary>展开逐条读数</summary>
+                <div class="tension-rows">${rowsHtml}</div>
+              </details>
+              ${flagged.length ? '<p class="axes-note">上面说的“张力”只是答题内部的不一致，通常有三种解释：立场本身是混合的（不同议题按不同逻辑走）；对题目理解有偏差（把原则和这一具体做法读成了两件事）；或者口号层面的认同与具体政策层面的接受度并不一致。' + shellLine + '</p>' : ''}
+              <p class="axes-note">这份报告只在本机生成：分享链接只包含坐标分数，不含补充题的作答。</p>
+              <div class="summary-actions"><button class="btn btn-quiet compact" id="retakeCheckBtn" type="button">重做补充题</button></div>
+            </section>`;
+  }
+
   // ---------- result ----------
   function fraction(n) { return n.toFixed(1); }
 
@@ -585,6 +975,124 @@
     });
   }
 
+  // ---------- ideology profile modal ----------
+  function statValue(stats, key) {
+    const v = Number(stats && stats[key]);
+    return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 50;
+  }
+
+  function statSide(v, high, low, mid) {
+    if (v >= 60) return high;
+    if (v <= 40) return low;
+    return mid;
+  }
+
+  function profileStatRow(label, value, low, high, color) {
+    return `<div class="profile-stat">
+      <div class="profile-stat-top"><span>${escapeHtml(label)}</span><b>${escapeHtml(String(value))}</b></div>
+      <div class="profile-stat-bar"><i style="width:${value}%;background:${color}"></i></div>
+      <div class="profile-stat-ends"><span>${escapeHtml(low)}</span><span>${escapeHtml(high)}</span></div>
+    </div>`;
+  }
+
+  function showIdeologyModalItem(item, items) {
+    const content = $('ideologyModalContent');
+    if (!content) return;
+    const is12 = state.bankId === 'axes12';
+    const bankInfo = INFO[state.bankId] || {};
+    const meta = bankInfo[item.name] || {};
+    const desc = meta.desc || item.desc || '暂无文字解析。';
+    const figures = Array.isArray(meta.figures) ? meta.figures : [];
+    const stats = item.stats || {};
+    const e = statValue(stats, 'econ');
+    const d = statValue(stats, 'dipl');
+    const g = statValue(stats, 'govt');
+    const s = statValue(stats, 'scty');
+    const read = '经济 ' + e + '（' + statSide(e, '偏平等 · 公有', '偏市场 · 私有', '居中') + '）'
+      + ' · 外交 ' + d + '（' + statSide(d, '偏国际 · 全球', '偏民族 · 国家', '居中') + '）'
+      + ' · 民事 ' + g + '（' + statSide(g, '偏自由 · 分权', '偏权威 · 秩序', '居中') + '）'
+      + ' · 社会 ' + s + '（' + statSide(s, '偏进步 · 世俗', '偏传统 · 保守', '居中') + '）。';
+    const chips = items.length > 1
+      ? '<div class="ideology-modal-chips" role="group" aria-label="同一点位上的意识形态">'
+        + items.map((it, idx) => '<button class="ideology-chip' + (it.name === item.name ? ' is-active' : '') + '" type="button" data-ideology-pick="' + idx + '" aria-pressed="' + (it.name === item.name) + '">' + escapeHtml(it.zh) + '</button>').join('')
+        + '</div>'
+      : '';
+    const figureHtml = figures.length
+      ? figures.map((f) => `<div class="ideology-figure">
+          <div class="ideology-figure-top"><strong>${escapeHtml(f.name || '')}</strong>${f.role ? '<span>' + escapeHtml(f.role) + '</span>' : ''}</div>
+          <p>${escapeHtml(f.desc || '')}</p>
+        </div>`).join('')
+      : '<p class="ideology-empty">暂无代表资料。</p>';
+    const coordsSection = is12
+      ? `<section class="ideology-modal-section">
+          <h3>你的十二轴结果</h3>
+          <div class="ideology-modal-axes axes-list">${makeAxes12Rows()}</div>
+          <p class="ideology-modal-read">这 12 个轴来自原始 12Axes 的问题与计分，展示你的作答在各轴上的位置；上方的意识形态解析与下方人物资料对应你点击的意识形态条目。</p>
+        </section>`
+      : `<section class="ideology-modal-section">
+          <h3>四轴坐标</h3>
+          <div class="profile-stats">
+            ${profileStatRow('经济轴', e, '平等 · 公有', '市场 · 私有', '#d6584d')}
+            ${profileStatRow('外交轴', d, '民族 · 国家', '国际 · 全球', '#2c86c9')}
+            ${profileStatRow('民事轴', g, '自由 · 分权', '权威 · 秩序', '#7b60d4')}
+            ${profileStatRow('社会轴', s, '传统 · 宗教', '进步 · 世俗', '#2f8f69')}
+          </div>
+          <p class="ideology-modal-read">${escapeHtml(read)}</p>
+        </section>`;
+
+    content.innerHTML = `
+      <div class="ideology-modal-head">
+        <div class="eyebrow"><span class="eyebrow-line"></span>IDEOLOGY PROFILE · ${escapeHtml(bank().zhName)}</div>
+        <h2 id="ideologyModalTitle">${escapeHtml(item.zh)}</h2>
+        <div class="ideology-modal-en">${escapeHtml(item.name || '')}</div>
+      </div>
+      ${chips}
+      <section class="ideology-modal-section">
+        <h3>意识形态解析</h3>
+        <p class="ideology-modal-desc">${escapeHtml(desc)}</p>
+      </section>
+      ${coordsSection}
+      <section class="ideology-modal-section">
+        <h3>相似的人物 / 团体</h3>
+        <div class="ideology-figures">${figureHtml}</div>
+      </section>
+      <p class="ideology-modal-note">人物与团体为与该意识形态常被关联的代表性例子，不代表其全部立场，也不构成对任何个人或组织的评价；仅供理解参考。</p>`;
+
+    if (items.length > 1) {
+      content.querySelectorAll('[data-ideology-pick]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.ideologyPick);
+          if (items[idx]) showIdeologyModalItem(items[idx], items);
+        });
+      });
+    }
+  }
+
+  function openIdeologyModal(info) {
+    const modal = $('ideologyModal');
+    if (!modal || !info) return;
+    const items = Array.isArray(info.items) && info.items.length ? info.items : [];
+    if (!items.length) return;
+    modalReturnFocus = document.activeElement || null;
+    showIdeologyModalItem(items[0], items);
+    modal.hidden = false;
+    document.body.classList.add('modal-open');
+    const closeBtn = $('ideologyModalClose');
+    if (closeBtn && typeof closeBtn.focus === 'function') closeBtn.focus();
+  }
+
+  function closeIdeologyModal() {
+    const modal = $('ideologyModal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    document.body.classList.remove('modal-open');
+    if (activeChart && typeof activeChart.clearSelection === 'function') activeChart.clearSelection();
+    if (modalReturnFocus && typeof modalReturnFocus.focus === 'function') {
+      try { modalReturnFocus.focus(); } catch (err) { /* focus restore is best-effort */ }
+    }
+    modalReturnFocus = null;
+  }
+
   function renderResultView() {
     if (!state.currentScores) { goLanding(); return; }
     const is12 = state.bankId === 'axes12';
@@ -595,15 +1103,15 @@
     const x = (50 - sc.e) / 5, y = (50 - sc.g) / 5;
     const z = state.zMode === 'culture' ? (sc.s - 50) / 5 : (sc.d - 50) / 5;
     const matchNote = is12
-      ? '沿用 12Axes 原版的 38 个意识形态锚点与平方距离计算（经济 = 平等轴、权力 = 安全轴、外交 = 贸易保护轴、文化 = 进步轴）。'
-      : '沿用原版 8values 的 52 个意识形态锚点与加权距离计算。';
+      ? '沿用 12Axes 的平方距离计算，共 ' + AX12_IDEOLOGIES.length + ' 个意识形态锚点。'
+      : '沿用 8values 的加权距离计算，共 53 个意识形态锚点。';
     const descBlock = is12 && result.best.desc
       ? '<p class="match-desc">' + escapeHtml(result.best.desc) + '</p>'
       : '';
     const axesCardTitle = is12 ? '十二个价值轴' : '四个价值轴';
     const axesCardNote = is12
-      ? '每轴两端合计 100%；正方向（彩色一侧）为「' + escapeHtml(AX12.axes[0].posZh) + '」式的前半极。计算方式与原版 longquiz 一致：轴百分比 = 50 + 累计加权分。'
-      : '每个轴两端合计 100%。这是 8values 原有计分输出；三维图是它的可视化投影。';
+      ? '每轴两端合计 100%；正方向（彩色一侧）为「' + escapeHtml(AX12.axes[0].posZh) + '」式的前半极。计分采用题库自带的桶位权重（4/3/2/1，正反向各半）：轴百分比 = 该轴加权累计 ÷ 该轴满分；全部选中立或全部选同一选项时自然回到 50。'
+      : '每个轴两端合计 100%。这是 8values 原有计分输出；三维图是它的可视化投影。8values 原版仅有四轴；12Axes 扩展版的测试结果额外提供 12 轴结果查看（在「十二个价值轴」卡片和点击意识形态后的解析弹窗中）。';
 
     app.innerHTML = `
       <section class="result-shell">
@@ -614,6 +1122,16 @@
           </div>
           <button class="btn btn-quiet" id="topRetakeBtn" type="button">重新测试</button>
         </div>
+
+        ${state.sample ? `
+        <div class="sample-bar">
+          <span class="sample-badge">示例结果</span>
+          <div class="sample-switch" role="group" aria-label="选择示例题库">
+            <button class="sample-tab${is12 ? '' : ' is-active'}" data-sample="eight" type="button">8values 经典版 · 示例</button>
+            <button class="sample-tab${is12 ? ' is-active' : ''}" data-sample="axes12" type="button">12Axes 扩展版 · 示例</button>
+          </div>
+          <span class="sample-note">两套示例的四轴都取 50，落在「中间主义」；这不是任何人的作答。</span>
+        </div>` : ''}
 
         <div class="result-grid">
           <section class="chart-card" aria-label="三维意识形态坐标图">
@@ -636,9 +1154,9 @@
               </div>
             </div>
             <div class="chart-stage" id="chartStage">
-              <canvas id="resultChart" tabindex="0" aria-label="可交互的三维意识形态坐标图。方向键旋转，加减号缩放，数字 0 或 R 重置视角。"></canvas>
+              <canvas id="resultChart" tabindex="0" aria-label="可交互的三维意识形态坐标图。点击点位查看意识形态解析；方向键旋转，加减号缩放，数字 0 或 R 重置视角。"></canvas>
               <div class="chart-tooltip" id="chartTooltip"></div>
-              <div class="chart-stage-badge">拖动旋转 · 滚轮缩放 · 悬停查看</div>
+              <div class="chart-stage-badge">拖动旋转 · 滚轮缩放 · 点击点位查看解析</div>
             </div>
             <div class="chart-foot">
               <div class="chart-legend">
@@ -659,6 +1177,7 @@
               <div class="match-name">${escapeHtml(result.best.zh)}</div>
               <div class="match-en">${escapeHtml(result.best.name)}</div>
               ${descBlock}
+              <button class="match-info-btn" id="openMatchInfoBtn" type="button">查看「${escapeHtml(result.best.zh)}」的解析与相似人物 →</button>
               <p class="summary-note">${matchNote}匹配是一个近似标签；各轴的得分通常比标签本身更值得参考。</p>
               <div class="near-row"><span>距离最近的另外几个</span><strong>${near.map(escapeHtml).join(' · ')}</strong></div>
               <div class="coord-chips">
@@ -668,10 +1187,16 @@
               </div>
               <p class="coord-read" id="coordRead"></p>
               <div class="summary-actions">
-                <button class="btn btn-primary compact" id="copyResultBtn" type="button"><span>复制结果链接</span><span class="btn-arrow">↗</span></button>
+                ${state.sample
+                  ? '<button class="btn btn-primary compact" id="sampleStartBtn" type="button"><span>去测自己的结果</span><span class="btn-arrow">→</span></button>'
+                  : '<button class="btn btn-primary compact" id="copyResultBtn" type="button"><span>复制结果链接</span><span class="btn-arrow">↗</span></button>'}
                 <button class="btn btn-quiet compact" id="retakeBtn" type="button">再测一次</button>
               </div>
             </section>
+
+            ${is12 ? makeConsistencyCard(state.answers) : ''}
+
+            ${is12 && !state.shared ? makeTensionCard() : ''}
 
             <section class="axes-card">
               <div class="card-head"><h2>${axesCardTitle}</h2><span>${is12 ? '12Axes 原始百分比' : '8values 原始百分比'}</span></div>
@@ -693,6 +1218,7 @@
       matched: result.best,
       autoRotate: state.autoRotate,
       interactive: true,
+      onSelect: (info) => openIdeologyModal(info),
       onHover: (info) => {
         if (!tooltip) return;
         if (!info) { tooltip.classList.remove('is-visible'); return; }
@@ -745,6 +1271,30 @@
     if (copyBtn) copyBtn.addEventListener('click', copyResultLink);
     if ($('retakeBtn')) $('retakeBtn').addEventListener('click', startNew);
     if ($('topRetakeBtn')) $('topRetakeBtn').addEventListener('click', startNew);
+    app.querySelectorAll('.sample-tab').forEach((tab) => {
+      tab.addEventListener('click', () => showSample(tab.dataset.sample));
+    });
+    const sampleStartBtn = $('sampleStartBtn');
+    if (sampleStartBtn) sampleStartBtn.addEventListener('click', () => {
+      state.savedBankId = state.bankId;
+      saveBankId();
+      startNew();
+    });
+    const takeCheckBtn = $('takeCheckBtn');    if (takeCheckBtn) takeCheckBtn.addEventListener('click', () => {
+      if (!state.checkAnswers.length) clearCheck();
+      state.checkIndex = state.checkAnswers.findIndex((v) => v === null || v === undefined);
+      if (state.checkIndex < 0) state.checkIndex = 0;
+      state.view = 'check';
+      render();
+    });
+    const retakeCheckBtn = $('retakeCheckBtn');
+    if (retakeCheckBtn) retakeCheckBtn.addEventListener('click', () => {
+      clearCheck();
+      state.view = 'check';
+      render();
+    });
+    const openMatchInfoBtn = $('openMatchInfoBtn');
+    if (openMatchInfoBtn) openMatchInfoBtn.addEventListener('click', () => openIdeologyModal({ items: [result.best] }));
   }
 
   async function copyResultLink() {
@@ -787,30 +1337,38 @@
     state.loadedBankId = state.savedBankId;
     state.answers = new Array(bank().count).fill(null);
   }
+  const savedCheck = loadCheck();
+  if (savedCheck) {
+    state.checkAnswers = savedCheck.answers;
+    state.checkIndex = savedCheck.index;
+    state.checkDone = savedCheck.done;
+    state.checkSkipped = savedCheck.skipped;
+  } else {
+    state.checkAnswers = new Array(CHECK_TOTAL).fill(null);
+  }
   try {
     const zm = localStorage.getItem(Z_KEY);
     if (zm === 'culture' || zm === 'diplomacy') state.zMode = zm;
   } catch (err) {}
 
+  // 入口一律是首页：只有分享链接（?bank=/?e=…）才直接进结果。
+  // 本机存了完整作答时不再自动跳“上次结果”，否则打开就像进了一个凭空出现的结果页。
   const queryScores = parseQuery();
   if (queryScores) {
     state.bankId = queryScores.bankId;
     state.currentScores = queryScores.scores;
     state.shared = true;
     state.view = 'result';
-  } else if (saved && state.bankId === state.savedBankId && answeredCount() === bank().count) {
-    state.currentScores = scoreAnswers(state.answers);
-    state.view = 'result';
   } else {
     state.view = 'landing';
   }
 
   $('brandHome').addEventListener('click', goLanding);
-  $('navSample').addEventListener('click', showSample);
+  $('navSample').addEventListener('click', () => showSample());
   $('navAbout').addEventListener('click', (e) => {
     if (state.view !== 'landing') {
       e.preventDefault();
-      state.view = 'landing'; state.shared = false; state.currentScores = null;
+      state.view = 'landing'; state.shared = false; state.sample = false; state.currentScores = null;
       state.bankId = state.savedBankId;
       clearQuery(); render();
       requestAnimationFrame(() => {
@@ -821,19 +1379,39 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (state.view !== 'quiz' || quizLocked) return;
+    if ((state.view !== 'quiz' && state.view !== 'check') || quizLocked) return;
     const tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const options = state.view === 'check' ? OPTIONS_FIVE : bank().options;
     const map = {};
-    bank().options.forEach((o) => { map[o.key] = String(o.value); });
+    options.forEach((o) => { map[o.key] = String(o.value); });
     if (Object.prototype.hasOwnProperty.call(map, e.key)) {
       const btn = document.querySelector('.answer-btn[data-value="' + map[e.key] + '"]');
       if (btn) { e.preventDefault(); btn.click(); }
     } else if (e.key === 'ArrowLeft') {
-      const prev = $('prevBtn');
+      const prev = $(state.view === 'check' ? 'checkPrevBtn' : 'prevBtn');
       if (prev && !prev.disabled) { e.preventDefault(); prev.click(); }
+    }
+  });
+
+  const ideologyModal = $('ideologyModal');
+  if (ideologyModal) {
+    ideologyModal.addEventListener('click', (e) => {
+      const target = e.target;
+      if (target === ideologyModal || (target && target.classList && target.classList.contains('ideology-modal-stat'))) {
+        closeIdeologyModal();
+      }
+    });
+  }
+  const ideologyModalClose = $('ideologyModalClose');
+  if (ideologyModalClose) ideologyModalClose.addEventListener('click', closeIdeologyModal);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && ideologyModal && !ideologyModal.hidden) {
+      e.preventDefault();
+      closeIdeologyModal();
     }
   });
 
   render();
 })();
+

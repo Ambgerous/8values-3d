@@ -45,6 +45,7 @@
       this.matched = this.options.matched || null;
       this.autoRotate = this.options.autoRotate !== undefined ? !!this.options.autoRotate : this.preview;
       this.onHover = typeof this.options.onHover === 'function' ? this.options.onHover : null;
+      this.onSelect = typeof this.options.onSelect === 'function' ? this.options.onSelect : null;
       this.defaultYaw = this.options.yaw !== undefined ? this.options.yaw : 0.58;
       this.defaultPitch = this.options.pitch !== undefined ? this.options.pitch : 0.25;
       this.yaw = this.defaultYaw;
@@ -55,8 +56,11 @@
       this._raf = null;
       this._last = 0;
       this._hoverKey = null;
+      this._selectedKey = null;
       this._screenGroups = [];
       this._drag = null;
+      this._downAt = null;
+      this._moved = false;
       this._pointers = new Map();
       this._pinch = null;
       this._abort = new AbortController();
@@ -78,10 +82,13 @@
         c.focus({ preventScroll: true });
         c.setPointerCapture?.(e.pointerId);
         this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        this._downAt = { x: e.clientX, y: e.clientY };
+        this._moved = false;
         if (this._pointers.size === 2) {
           const pts = Array.from(this._pointers.values());
           this._pinch = { dist: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y), zoom: this.zoom };
           this._drag = null;
+          this._moved = true;
         } else if (this._pointers.size === 1) {
           this._drag = { x: e.clientX, y: e.clientY };
           this._clearHover();
@@ -96,11 +103,15 @@
           const pts = Array.from(this._pointers.values());
           const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           this.zoom = clamp(this._pinch.zoom * (d / Math.max(1, this._pinch.dist)), 0.65, 1.9);
+          this._moved = true;
           this.draw();
           e.preventDefault();
           return;
         }
         if (this._drag) {
+          if (this._downAt && Math.hypot(e.clientX - this._downAt.x, e.clientY - this._downAt.y) > 6) {
+            this._moved = true;
+          }
           const dx = e.clientX - this._drag.x;
           const dy = e.clientY - this._drag.y;
           this.yaw += dx * 0.0072;
@@ -124,14 +135,33 @@
         }
       }, sig);
 
-      const endPointer = (e) => {
+      const endPointer = (e, isUp) => {
+        const hadPointer = this._pointers.has(e.pointerId);
+        const wasOnly = this._pointers.size === 1;
         this._pointers.delete(e.pointerId);
         if (this._pointers.size < 2) this._pinch = null;
-        if (this._pointers.size === 0) this._drag = null;
+        if (this._pointers.size === 0) {
+          this._drag = null;
+          this._downAt = null;
+        }
         c.releasePointerCapture?.(e.pointerId);
+        if (isUp && hadPointer && wasOnly && !this._moved && this.onSelect) {
+          const rect = c.getBoundingClientRect();
+          const px = e.clientX - rect.left, py = e.clientY - rect.top;
+          let best = null, bestD = 20;
+          for (const g of this._screenGroups) {
+            const d = Math.hypot(g.px - px, g.py - py);
+            if (d < bestD) { bestD = d; best = g; }
+          }
+          if (best) {
+            this._selectedKey = best.key;
+            this.draw();
+            this.onSelect(this._hoverInfo(best));
+          }
+        }
       };
-      c.addEventListener('pointerup', endPointer, sig);
-      c.addEventListener('pointercancel', endPointer, sig);
+      c.addEventListener('pointerup', (e) => endPointer(e, true), sig);
+      c.addEventListener('pointercancel', (e) => endPointer(e, false), sig);
       c.addEventListener('pointerleave', () => { if (this.interactive) this._clearHover(); }, sig);
 
       c.addEventListener('wheel', (e) => {
@@ -158,7 +188,14 @@
     }
 
     _hoverInfo(g) {
-      return { names: g.names.slice(), x: g.x, y: g.y, z: g.z, px: g.px, py: g.py };
+      return { names: g.names.slice(), items: g.items.slice(), x: g.x, y: g.y, z: g.z, px: g.px, py: g.py };
+    }
+
+    clearSelection() {
+      if (this._selectedKey !== null) {
+        this._selectedKey = null;
+        this.draw();
+      }
     }
 
     _clearHover() {
@@ -420,19 +457,27 @@
 
       for (const g of screen) {
         const hovered = g.key === this._hoverKey;
+        const selected = g.key === this._selectedKey;
         const isMatched = this.matchedCoord && Math.hypot(g.x - this.matchedCoord.x, g.y - this.matchedCoord.y, g.z - this.matchedCoord.z) < 0.02;
-        const r = hovered ? 6.8 : isMatched ? 5.7 : (this.preview ? 3.1 : 4.0);
+        const r = hovered ? 6.8 : selected ? 6.2 : isMatched ? 5.7 : (this.preview ? 3.1 : 4.0);
         ctx.save();
+        if (selected && !hovered) {
+          ctx.beginPath();
+          ctx.arc(g.px, g.py, r + 5.5, 0, TAU);
+          ctx.strokeStyle = 'rgba(255,209,102,.92)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(g.px, g.py, r * 2.4, 0, TAU);
-        ctx.fillStyle = rgba(g.color, hovered ? 0.25 : 0.14);
+        ctx.fillStyle = rgba(g.color, hovered || selected ? 0.25 : 0.14);
         ctx.fill();
         ctx.beginPath();
         ctx.arc(g.px, g.py, r, 0, TAU);
         ctx.fillStyle = g.color;
         ctx.fill();
-        ctx.strokeStyle = hovered ? 'rgba(255,255,255,.98)' : 'rgba(255,255,255,.68)';
-        ctx.lineWidth = hovered ? 1.6 : 0.9;
+        ctx.strokeStyle = hovered || selected ? 'rgba(255,255,255,.98)' : 'rgba(255,255,255,.68)';
+        ctx.lineWidth = hovered || selected ? 1.6 : 0.9;
         ctx.stroke();
         ctx.restore();
       }
@@ -514,6 +559,7 @@
     setZMode(mode) {
       this.zMode = mode;
       this._hoverKey = null;
+      this._selectedKey = null;
       if (this.onHover) this.onHover(null);
       this._buildGroups();
       this.draw();

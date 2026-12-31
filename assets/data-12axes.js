@@ -1,5 +1,5 @@
 /*
- * 12Axes extended question bank (288 questions, 12 axes, 38 ideologies).
+ * 12Axes extended question bank (288 questions, 12 axes, 38 original ideologies + Maoism).
  * Data source: https://github.com/politicaltests/politicaltests.github.io/tree/main/12axes
  * (questions.js / ideologies.js / quiz.html + longquiz.html scoring)
  * Chinese translations, axis metadata and ideology descriptions are added for this project.
@@ -335,20 +335,21 @@ window.TWELVEAXES_DATA = {
     { name: 'Anarcho-Communism', zh: '无政府共产主义', desc: '主张废除国家、资本主义与私有财产，通过公社自治与直接民主实现生产资料公有。', stats: { econ: 90, dipl: 50, govt: 5, scty: 50 } },
     { name: 'Libertarian Socialism', zh: '自由意志社会主义', desc: '反对国家与权威的社会主义传统，主张自下而上的自治组织。', stats: { econ: 80, dipl: 80, govt: 20, scty: 50 } },
     { name: 'Trotskyism', zh: '托洛茨基主义', desc: '主张不断革命与无产阶级国际主义，由先锋党领导工人阶级自我解放。', stats: { econ: 100, dipl: 100, govt: 40, scty: 50 } },
-    { name: 'Marxism', zh: '马克思主义', desc: '以历史唯物主义与阶级分析理解社会变革的理论体系。', stats: { econ: 100, dipl: 70, govt: 40, scty: 50 } },
+    { name: 'Marxism', zh: '马克思主义', desc: '以历史唯物主义与阶级分析理解社会变革的理论体系；此处坐标只是理论参考，具体政体取决于流派与历史实践。', stats: { econ: 100, dipl: 70, govt: 60, scty: 50 } },
     { name: 'De Leonism', zh: '德莱昂主义', desc: '主张由产业工会接管生产，以工团为基础走向社会主义。', stats: { econ: 100, dipl: 30, govt: 70, scty: 50 } },
-    { name: 'Leninism', zh: '列宁主义', desc: '主张由先锋队政党领导革命，建立无产阶级专政作为过渡。', stats: { econ: 100, dipl: 40, govt: 80, scty: 60 } },
-    { name: 'Stalinism', zh: '斯大林主义', desc: '以一党制国家、快速工业化与农业集体化为特征的治理模式。', stats: { econ: 100, dipl: 20, govt: 100, scty: 40 } },
+    { name: 'Leninism', zh: '列宁主义', desc: '主张由先锋队政党领导革命、建立无产阶级专政，并以共产国际推动世界革命与民族解放。', stats: { econ: 100, dipl: 58, govt: 85, scty: 60 } },
+    { name: 'Stalinism', zh: '斯大林主义', desc: '以“一国建成社会主义”为核心的苏联模式：高度集中的党和国家机构、重工业优先的五年计划、农业集体化与计划经济，领导卫国战争并推动快速工业化；同时伴随大清洗、个人崇拜、强制集体化与政治镇压的沉重代价。', stats: { econ: 100, dipl: 30, govt: 95, scty: 55 } },
+    { name: 'Maoism', zh: '毛主义', desc: '以马克思主义与中国实际结合为核心：农村包围城市、人民战争、新民主主义革命、群众路线与“继续革命”；经济上以公有制和计划为基础，强调独立自主、自力更生与工农业并举；外交上反帝反霸权、提出“三个世界”并支持民族解放运动；社会文化上主张激进的社会改造，推动妇女解放与大众文化，其历史实践也伴随争议与代价。', stats: { econ: 95, dipl: 60, govt: 80, scty: 75 } },
     { name: 'State Socialism', zh: '国家社会主义', desc: '由国家掌握生产资料，作为向社会主义过渡或终极形态。', stats: { econ: 80, dipl: 30, govt: 70, scty: 50 } },
     { name: 'Democratic Socialism', zh: '民主社会主义', desc: '以议会民主实现经济公有与经济民主的政治哲学。', stats: { econ: 80, dipl: 50, govt: 60, scty: 50 } },
-    { name: 'Revolutionary Socialism', zh: '革命社会主义', desc: '认为只有社会革命才能实现从资本主义到社会主义的过渡。', stats: { econ: 80, dipl: 20, govt: 50, scty: 70 } },
+    { name: 'Revolutionary Socialism', zh: '革命社会主义', desc: '认为必须通过社会革命实现生产资料公有；其中既有国际主义版本，也有强调本国道路的版本。', stats: { econ: 80, dipl: 50, govt: 50, scty: 70 } },
     { name: 'Anarcho-Syndicalism', zh: '无政府工团主义', desc: '以革命工会为载体，通过工人自治废除雇佣制度。', stats: { econ: 80, dipl: 50, govt: 0, scty: 50 } },
     { name: 'Left-Wing Populism', zh: '左翼民粹主义', desc: '以「人民对抗精英」的话语推动再分配与反建制政治。', stats: { econ: 60, dipl: 40, govt: 70, scty: 50 } },
     { name: 'Distributism', zh: '分产主义', desc: '主张生产资料广泛分散给家庭与小业主，反对垄断与大政府。', stats: { econ: 60, dipl: 50, govt: 50, scty: 30 } },
     { name: 'Social Liberalism', zh: '社会自由主义', desc: '支持受监管的市场经济与公民政治权利的扩展。', stats: { econ: 60, dipl: 60, govt: 40, scty: 80 } },
     { name: 'Christian Democracy', zh: '基督教民主主义', desc: '以基督教社会伦理为基础的社会市场经济与中道政治。', stats: { econ: 60, dipl: 60, govt: 50, scty: 30 } },
     { name: 'Social Democracy', zh: '社会民主主义', desc: '在民主与混合经济框架内推进社会公正与福利国家。', stats: { econ: 60, dipl: 70, govt: 40, scty: 50 } },
-    { name: 'Progressivism', zh: '进步主义', desc: '支持以社会改革推动平等与权利扩展的政治哲学。', stats: { econ: 60, dipl: 80, govt: 40, scty: 100 } },
+    { name: 'Progressivism', zh: '进步主义', desc: '主张以社会改革推进平等与权利扩展，支持福利、监管与多元文化，并在身份政治议题上立场鲜明。', stats: { econ: 60, dipl: 65, govt: 40, scty: 85 } },
     { name: 'Anarcho-Mutualism', zh: '无政府互助主义', desc: '主张以互助合作与自由契约组织社会主义社会。', stats: { econ: 60, dipl: 50, govt: 0, scty: 50 } },
     { name: 'Technocracy', zh: '技术官僚主义', desc: '主张由专业与技术专家依据能力治理国家。', stats: { econ: 60, dipl: 60, govt: 80, scty: 50 } },
     { name: 'Centrism', zh: '中间主义', desc: '在平等与等级、变革与现状之间取平衡的立场。', stats: { econ: 50, dipl: 50, govt: 50, scty: 50 } },
@@ -360,15 +361,18 @@ window.TWELVEAXES_DATA = {
     { name: 'Social Libertarianism', zh: '社会自由意志主义', desc: '兼顾个人自由与社会平等的左翼自由意志立场。', stats: { econ: 60, dipl: 70, govt: 20, scty: 50 } },
     { name: 'Right-Libertarianism', zh: '右翼自由意志主义', desc: '支持财产权、市场分配与大幅缩减国家职能。', stats: { econ: 40, dipl: 60, govt: 20, scty: 50 } },
     { name: 'Anarcho-Egoism', zh: '无政府利己主义', desc: '以自我为中心的哲学，拒绝一切外部权威与神圣义务。', stats: { econ: 40, dipl: 50, govt: 0, scty: 50 } },
-    { name: 'Fascism', zh: '法西斯主义', desc: '极右翼独裁的超民族主义，压制反对派并对社会强划分层。', stats: { econ: 40, dipl: 10, govt: 90, scty: 10 } },
+    { name: 'Fascism', zh: '法西斯主义', desc: '以极端民族主义、领袖独裁与一党专政为核心，主张军国扩张和种族主义，实行统制经济并镇压反对派；其历史实践包括侵略战争与排外政策。', stats: { econ: 40, dipl: 10, govt: 90, scty: 10 } },
     { name: 'Conservatism', zh: '保守主义', desc: '维护传统制度与既有秩序的政治哲学。', stats: { econ: 30, dipl: 40, govt: 60, scty: 30 } },
-    { name: 'Neoliberalism', zh: '新自由主义', desc: '主张私有化、去监管、自由贸易与缩减政府支出。', stats: { econ: 30, dipl: 30, govt: 50, scty: 60 } },
+    { name: 'Neoliberalism', zh: '新自由主义', desc: '主张私有化、放松管制与自由贸易、资本自由流动，强调市场配置与财政纪律；批评者认为它加剧不平等并推动公共服务市场化。', stats: { econ: 25, dipl: 70, govt: 45, scty: 55 } },
     { name: 'Classical Liberalism', zh: '古典自由主义', desc: '强调法治下的公民自由与经济自由。', stats: { econ: 30, dipl: 60, govt: 40, scty: 50 } },
     { name: 'Authoritarian Capitalism', zh: '威权资本主义', desc: '市场经济与威权统治并存的体制。', stats: { econ: 20, dipl: 30, govt: 90, scty: 50 } },
-    { name: 'State Capitalism', zh: '国家资本主义', desc: '国家以企业主身份主导资本与商业活动。', stats: { econ: 30, dipl: 50, govt: 80, scty: 50 } },
-    { name: 'Neoconservatism', zh: '新保守主义', desc: '支持以实力推行民主与对外干预的保守路线。', stats: { econ: 20, dipl: 20, govt: 60, scty: 20 } },
+    { name: 'State Capitalism', zh: '国家资本主义', desc: '国家以所有者或主导者身份经营资本、控制战略产业，市场机制仍在运转；与“国有社会主义”的区别在于分配目标与阶级叙事，而不只是公有制成份。', stats: { econ: 30, dipl: 50, govt: 80, scty: 50 } },
+    { name: 'Neoconservatism', zh: '新保守主义', desc: '主张以军事实力和对外干预推进民主、维持军事优势，国内议题偏保守；常被批评为先发制人与单边主义。', stats: { econ: 20, dipl: 65, govt: 70, scty: 25 } },
     { name: 'Objectivism', zh: '客观主义', desc: '以理性自利与客观现实为核心，主张自由放任资本主义。', stats: { econ: 20, dipl: 50, govt: 10, scty: 50 } },
     { name: 'Voluntaryism', zh: '自愿主义', desc: '反对强制政府与课税，主张一切关系皆基于自愿。', stats: { econ: 20, dipl: 50, govt: 5, scty: 50 } },
-    { name: 'Anarcho-Capitalism', zh: '无政府资本主义', desc: '废除国家，由私有产权与自由市场提供一切服务。', stats: { econ: 10, dipl: 50, govt: 0, scty: 50 } }
+    { name: 'Anarcho-Capitalism', zh: '无政府资本主义', desc: '废除国家，由私有产权与自由市场提供一切服务。', stats: { econ: 10, dipl: 50, govt: 0, scty: 50 } },
+    { name: 'Productivist State Socialism', zh: '生产主义国有社会主义', desc: '由国家掌握生产资料，以重工业、产能与技术升级为核心目标，强调计划、工程效率与世俗技术治理，对身份政治议题相对冷淡。', stats: { econ: 90, dipl: 50, govt: 80, scty: 50 } },
+    { name: 'Left-Wing Nationalism', zh: '左翼民族主义', desc: '以国有化与再分配争取本国劳动者，同时强调民族本位、主权与经济保护，常与民粹式动员结合。', stats: { econ: 80, dipl: 35, govt: 75, scty: 45 } },
+    { name: 'Developmental Statism', zh: '发展型国家主义', desc: '由国家主导产业政策、信贷与出口导向，以经济增长和产业升级为目标，市场与私人资本在规划框架内运行。', stats: { econ: 65, dipl: 55, govt: 65, scty: 50 } }
   ]
 };

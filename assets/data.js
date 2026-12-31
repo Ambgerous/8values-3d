@@ -1,6 +1,7 @@
 /*
  * 8values original questions, scoring coefficients and 52 ideology anchors are from
  * https://github.com/8values/8values.github.io (MIT License, Copyright (c) 2020 8values).
+ * The original combined Stalinism/Maoism anchor is split into two entries with revised stats.
  * Chinese translations and the 3D projection helpers are added for this project.
  * Source commit snapshot: master, downloaded 2026-12-29.
  */
@@ -769,13 +770,23 @@ window.EIGHTVALUES_3D_DATA = {
       }
     },
     {
-      "name": "Stalinism/Maoism",
-      "zh": "斯大林主义 / 毛泽东主义",
+      "name": "Stalinism",
+      "zh": "斯大林主义",
       "stats": {
         "econ": 100,
-        "dipl": 20,
-        "govt": 0,
-        "scty": 60
+        "dipl": 30,
+        "govt": 5,
+        "scty": 55
+      }
+    },
+    {
+      "name": "Maoism",
+      "zh": "毛主义",
+      "stats": {
+        "econ": 95,
+        "dipl": 60,
+        "govt": 20,
+        "scty": 75
       }
     },
     {

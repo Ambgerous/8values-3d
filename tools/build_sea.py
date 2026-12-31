@@ -185,17 +185,27 @@ def main():
             except Exception as e:
                 print('nodejs.org', ver, 'failed:', e)
         if data is None:
-            raise RuntimeError('cannot download official node.exe')
+            previous = os.path.join(PROJ, 'dist', '8values3d.exe')
+            if os.path.exists(previous):
+                print('cannot download official node; using existing dist/8values3d.exe as base')
+                data = open(previous, 'rb').read()
+            else:
+                raise RuntimeError('cannot download official node.exe')
         open(base, 'wb').write(data)
     exe = os.path.join(work, '8values3d.exe')
     shutil.copyfile(base, exe)
     print('base binary:', os.path.getsize(exe), 'bytes')
-    # 3. fetch postject
-    pj = fetch_postject(DIST)
+    # 3. reuse postject if it is already cached, otherwise fetch it
+    cached_cli = os.path.join(DIST, 'package', 'package', 'dist', 'cli.js')
+    if os.path.exists(cached_cli):
+        pj = cached_cli
+        print('using cached postject:', pj)
+    else:
+        pj = fetch_postject(DIST)
     # 4. inject (paths copied into the ASCII workdir)
     blob_w = os.path.join(work, 'sea-prep.blob')
     shutil.copyfile(blob, blob_w)
-    run([NODE, pj, exe, 'NODE_SEA_BLOB', blob_w, '--sentinel-fuse', SENTINEL], cwd=work)
+    run([NODE, pj, exe, 'NODE_SEA_BLOB', blob_w, '--sentinel-fuse', SENTINEL, '--overwrite'], cwd=work)
     final = os.path.join(DIST, '8values3d.exe')
     shutil.copyfile(exe, final)
     print('injected blob; final size:', os.path.getsize(final), 'bytes')

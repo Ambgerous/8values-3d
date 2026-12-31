@@ -11,6 +11,8 @@
     "assets/styles.css": "assets/styles.css",
     "assets/data.js": "assets/data.js",
     "assets/data-12axes.js": "assets/data-12axes.js",
+    "assets/consistency-check.js": "assets/consistency-check.js",
+    "assets/ideology-info.js": "assets/ideology-info.js",
     "README.md": "README.md"
   }
 }

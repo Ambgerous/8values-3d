@@ -18,6 +18,8 @@ const FILES = [
   'assets/styles.css',
   'assets/data.js',
   'assets/data-12axes.js',
+  'assets/consistency-check.js',
+  'assets/ideology-info.js',
   'README.md'
 ];
 
